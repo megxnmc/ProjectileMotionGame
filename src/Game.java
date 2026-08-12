@@ -90,7 +90,7 @@ public class Game {
    * @return true if this shot hit the opponent and ended the game
    */
   public boolean applyShot(double power, double angle, double landingX) {
-    getCurrentPlayer();
+    getCurrentPlayer().recordShot(power, angle);
 
     boolean hit = Math.abs(landingX - getOpponent().getXPosition()) < HIT_RADIUS;
     if (hit) {

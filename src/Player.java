@@ -47,4 +47,26 @@ public class Player {
   public boolean hasFired() {
     return hasFired;
   }
+
+  /**
+   * Records the power and angle used for this player's most recent shot,
+   * so the GUI can pre-fill those values the next time it is their turn.
+   * Also locks the tank's displayed barrel angle to match, so it holds
+   * that pose until this player's next shot.
+   */
+  public void recordShot(double power, double angle) {
+    this.lastPower = power;
+    this.lastAngle = angle;
+    this.hasFired = true;
+  }
+
+  /**
+   * Used only when reconstructing a Player from a saved game file.
+   */
+  public void loadState(double xPosition, double lastPower, double lastAngle, boolean hasFired) {
+    this.xPosition = xPosition;
+    this.lastPower = lastPower;
+    this.lastAngle = lastAngle;
+    this.hasFired = hasFired;
+  }
 }
