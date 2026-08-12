@@ -48,6 +48,13 @@ public class GUI extends JFrame {
     buildMessagePanel();
 
     setGameControlsEnabled(false);
+
+
+    // Accessibility: pressing Enter anywhere in the window triggers
+    // whichever button is set as the "default" one, without needing to
+    // tab focus to it first. Before a game exists, that's Start Game;
+    // startGame() switches it to Fire! once there's a game to play.
+    getRootPane().setDefaultButton(startGameButton);
   }
 
   private void buildStatusPanel() {
@@ -115,13 +122,19 @@ public class GUI extends JFrame {
     // Accessibility: keyboard mnemonics let users trigger buttons with Alt+key
     // instead of requiring a mouse click. The underlined letter in the button
     // text shows which key to use.
+    startGameButton.setMnemonic(KeyEvent.VK_P); // Alt+P triggers Start Game / start a new game
+    fireButton.setMnemonic(KeyEvent.VK_F); // Alt+F triggers Fire
     saveButton.setMnemonic(KeyEvent.VK_S); // Alt+S triggers Save
     loadButton.setMnemonic(KeyEvent.VK_L); // Alt+L triggers Load
+    exitButton.setMnemonic(KeyEvent.VK_X); // Alt+X triggers Exit
 
     // Accessibility: tooltips give extra context on hover, useful for
     // screen readers and users unfamiliar with the interface.
-    saveButton.setToolTipText("Save the current game state to a text file");
-    loadButton.setToolTipText("Load a previously saved game state from a text file");
+    startGameButton.setToolTipText("Start a new game with two randomly placed players (Alt+P)");
+    fireButton.setToolTipText("Fire a shot at the entered angle and power (or just press Enter)");
+    saveButton.setToolTipText("Save the current game state to a text file (Alt+S)");
+    loadButton.setToolTipText("Load a previously saved game state from a text file (Alt+L");
+    exitButton.setToolTipText("Close the application (Alt+X)");
 
     startGameButton.addActionListener(this::startGame);
     saveButton.addActionListener(e -> saveData());
@@ -154,8 +167,12 @@ public class GUI extends JFrame {
     setGameControlsEnabled(true);
     updateStatusFields();
     battlefieldPanel.setState(game.getPlayers(), null);
-    messageArea.setText("New game started!\n"
+    messageArea.setText("--- New game started!---\n"
             + game.getPlayers()[0] + "\n" + game.getPlayers()[1] + "\n");
+
+    // Now that a game is in progress, Enter should fire a shot instead
+    // of starting a new game.
+    getRootPane().setDefaultButton(fireButton);
   }
 
   /**
