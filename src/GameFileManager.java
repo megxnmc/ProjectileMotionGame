@@ -1,5 +1,5 @@
 import javax.swing.*;
-import java.awt.Component;
+import java.awt.*;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -105,10 +105,13 @@ public class GameFileManager {
   }
 
   /**
-   * Opens a load dialog, then reads a previously saved .txt file
-   * using BufferedReader, parses each "Label: value" line, and
-   * pushes the values back into the matching JTextFields.
-   * @param parent the window to center the load dialog on
+   * Opens a load dialog, reads the chosen .txt file, and shows its raw
+   * contents in a preview dialog before doing anything else. Only if
+   * the user approves that preview does this go on to parse each
+   * "Label: value" line and push the values into the matching
+   * JTextFields - so a file never gets applied to the game without the
+   * player seeing what's in it first.
+   * @param parent the window to center the dialogs on
    */
   public void loadData(Component parent, JTextField player1XField, JTextField player2XField,
                        JTextField turnField, JTextField currentPlayerField,
@@ -121,64 +124,115 @@ public class GameFileManager {
 
     File fileToLoad = fileChooser.getSelectedFile();
 
+    String fileContents = readFile(parent, fileToLoad);
+    if (fileContents == null) {
+      return; // readFile() already showed an error dialog
+    }
+
+    if (!confirmLoad(parent, fileToLoad, fileContents)) {
+      return; // user reviewed the summary and chose not to load it
+    }
+
+    applyFileContents(fileContents, player1XField, player2XField, turnField,
+            currentPlayerField, lastLandingField, angleField, powerField);
+
+    JOptionPane.showMessageDialog(parent, "Data loaded successfully from:\n" + fileToLoad.getName());
+  }
+
+  /**
+   * Reads the given file's full contents into a single String.
+   * @return the file's contents, or null if it couldn't be read (an
+   *         error dialog is shown in that case)
+   */
+  private String readFile(Component parent, File file) {
     BufferedReader reader = null;
+    StringBuilder contents = new StringBuilder();
     try {
-      reader = new BufferedReader(new FileReader(fileToLoad));
-
+      reader = new BufferedReader(new FileReader(file));
       String line;
-      // Read the file line by line until there's nothing left
       while ((line = reader.readLine()) != null) {
-        // Split each line into "Label" and "value" at the first colon
-        String[] parts = line.split(":", 2);
-        if (parts.length < 2) {
-          continue; // skip any malformed or blank lines
-        }
-
-        String label = parts[0].trim();
-        String value = parts[1].trim();
-
-        // Match the label to the correct field and update it
-        switch (label) {
-          case "Player1X":
-            player1XField.setText(value);
-            break;
-          case "Player2X":
-            player2XField.setText(value);
-            break;
-          case "Turn":
-            turnField.setText(value);
-            break;
-          case "CurrentPlayer":
-            currentPlayerField.setText(value);
-            break;
-          case "LastLanding":
-            lastLandingField.setText(value);
-            break;
-          case "Angle":
-            angleField.setText(value);
-            break;
-          case "Power":
-            powerField.setText(value);
-            break;
-          default:
-            // Unrecognized label - ignore it rather than crash
-            break;
-        }
+        contents.append(line).append("\n");
       }
-
-      JOptionPane.showMessageDialog(parent, "Data loaded successfully from:\n" + fileToLoad.getName());
-
+      return contents.toString();
     } catch (IOException e) {
       JOptionPane.showMessageDialog(parent, "Error loading file: " + e.getMessage(),
               "Load Error", JOptionPane.ERROR_MESSAGE);
+      return null;
     } finally {
-      // Close the reader whether or not an exception happened
       if (reader != null) {
         try {
           reader.close();
         } catch (IOException e) {
           e.printStackTrace();
         }
+      }
+    }
+  }
+
+  /**
+   * Shows the file's raw text (its summary header plus every saved
+   * value) in a scrollable, read-only preview, with OK/Cancel buttons
+   * asking the player to approve loading it.
+   * @return true if the player clicked OK to approve the load
+   */
+  private boolean confirmLoad(Component parent, File file, String fileContents) {
+    JTextArea previewArea = new JTextArea(fileContents);
+    previewArea.setEditable(false);
+    previewArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+    previewArea.setCaretPosition(0); // scroll to the top, not the bottom
+
+    JScrollPane scrollPane = new JScrollPane(previewArea);
+    scrollPane.setPreferredSize(new Dimension(420, 300));
+
+    int choice = JOptionPane.showConfirmDialog(parent, scrollPane,
+            "Load " + file.getName() + "?", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+    return choice == JOptionPane.OK_OPTION;
+  }
+
+  /**
+   * Parses each "Label: value" line out of the given file contents and
+   * pushes the values into the matching JTextFields.
+   */
+  private void applyFileContents(String fileContents, JTextField player1XField, JTextField player2XField,
+                                 JTextField turnField, JTextField currentPlayerField,
+                                 JTextField lastLandingField, JTextField angleField, JTextField powerField) {
+    for (String line : fileContents.split("\n")) {
+      // Split each line into "Label" and "value" at the first colon
+      String[] parts = line.split(":", 2);
+      if (parts.length < 2) {
+        continue; // skip any malformed or blank lines
+      }
+
+      String label = parts[0].trim();
+      String value = parts[1].trim();
+
+      // Match the label to the correct field and update it
+      switch (label) {
+        case "Player1X":
+          player1XField.setText(value);
+          break;
+        case "Player2X":
+          player2XField.setText(value);
+          break;
+        case "Turn":
+          turnField.setText(value);
+          break;
+        case "CurrentPlayer":
+          currentPlayerField.setText(value);
+          break;
+        case "LastLanding":
+          lastLandingField.setText(value);
+          break;
+        case "Angle":
+          angleField.setText(value);
+          break;
+        case "Power":
+          powerField.setText(value);
+          break;
+        default:
+          // Unrecognized label - ignore it rather than crash
+          break;
       }
     }
   }
