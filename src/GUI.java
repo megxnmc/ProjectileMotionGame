@@ -293,6 +293,60 @@ public class GUI extends JFrame {
   private void loadData() {
     fileManager.loadData(this, player1XField, player2XField, turnField,
             currentPlayerField, lastLandingField, angleField, powerField);
+    applyLoadedFieldsToGame();
+  }
+
+  /**
+   * Copies the current text field values into the Game object. Player
+   * positions go through loadState (0, reusing each player's existing
+   * lastPower/lastAngle/hasFired so this doesn't wipe out their
+   * shot history - only the position actually came from the save file.
+   */
+  private void applyLoadedFieldsToGame() {
+    if (game == null) {
+      game = new Game();
+      assignPlayerColors();
+    }
+
+    try {
+      Player[] players = game.getPlayers();
+
+      double player1X = Double.parseDouble(player1XField.getText());
+      double player2X = Double.parseDouble(player2XField.getText());
+      players[0].loadState(player1X, players[0].getLastPower(),
+              players[0].getLastAngle(), players[0].hasFired());
+      players[1].loadState(player2X, players[1].getLastPower(),
+              players[1].getLastAngle(), players[1].hasFired());
+
+      game.setTurnNumber(Integer.parseInt(turnField.getText()));
+
+      // CurrentPlayer is saved as a name ("Player 1"/"Player 2"), not an
+      // index, so match it against the players array to find the index.
+      String currentName = currentPlayerField.getText();
+      for (int i = 0; i < players.length; i++) {
+        if (players[i].getName().equals(currentName)) {
+          game.setCurrentPlayerIndex(i);
+          break;
+        }
+      }
+
+      // LastLanding is "N/A" before any shot has been fired, so only
+      // draw a marker if it actually parses as a number.
+      Double lastLandingX = null;
+      try {
+        lastLandingX = Double.parseDouble(lastLandingField.getText());
+      } catch (NumberFormatException ignored) {
+        // no marker to draw yet
+      }
+
+      setGameControlsEnabled(true);
+      battlefieldPanel.setState(players, lastLandingX);
+      messageArea.append("Game state loaded into the active game.\n");
+    } catch (NumberFormatException ex) {
+      JOptionPane.showMessageDialog(this,
+              "The loaded file didn't have valid numbers in it - game state wasn't updated.",
+              "Load Error", JOptionPane.WARNING_MESSAGE);
+    }
   }
 
   /**

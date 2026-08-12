@@ -55,6 +55,24 @@ public class Game {
     return turnNumber;
   }
 
+  /**
+   * Overwrites the turn number. Used when restoring a saved game.
+   */
+  public void setTurnNumber(int turnNumber) {
+    this.turnNumber = turnNumber;
+  }
+
+  public int getCurrentPlayerIndex() {
+    return currentPlayerIndex;
+  }
+
+  /**
+   * Overwrites whose turn it is. Used when restoring a saved game.
+   */
+  public void setCurrentPlayerIndex(int currentPlayerIndex) {
+    this.currentPlayerIndex = currentPlayerIndex;
+  }
+
   public boolean isGameOver() {
     return winner != null;
   }
