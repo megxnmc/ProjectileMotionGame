@@ -1,12 +1,15 @@
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.io.*;
-
 public class GUI extends JFrame {
 
   private Game game;
@@ -30,7 +33,11 @@ public class GUI extends JFrame {
   private JButton loadButton;
   private JButton exitButton;
 
-  private JTextArea messageArea;
+  private JTextPane messageArea;
+
+  // The last round number a "Round N" header was printed for, so
+  // fireShot() can tell when a new round has begun.
+  private int lastDisplayedRound;
 
   public GUI() {
     // Basic window setup
@@ -152,11 +159,57 @@ public class GUI extends JFrame {
   }
 
   private void buildMessagePanel() {
-    messageArea = new JTextArea(10, 22);
+    messageArea = new JTextPane();
     messageArea.setEditable(false);
-    messageArea.setLineWrap(true);
-    messageArea.setWrapStyleWord(true);
+    messageArea.setPreferredSize(new Dimension(220, 400));
     add(new JScrollPane(messageArea), BorderLayout.EAST);
+  }
+
+  /**
+   * Appends text to messageArea in the given style, without disturbing
+   * anything already there. JTextPane has no simple append(String) the
+   * way JTextArea did, since each run of text can carry its own
+   * formatting - this inserts directly into the underlying
+   * StyledDocument instead.
+   */
+  private void appendMessage(String text, boolean bold, boolean italic) {
+    StyledDocument doc = messageArea.getStyledDocument();
+    SimpleAttributeSet attributes = new SimpleAttributeSet();
+    StyleConstants.setBold(attributes, bold);
+    StyleConstants.setItalic(attributes, italic);
+    try {
+      doc.insertString(doc.getLength(), text, attributes);
+    } catch (BadLocationException ex) {
+      // Only happens if the insert offset is invalid, which can't occur
+      // here since we always insert at doc.getLength().
+      ex.printStackTrace();
+    }
+  }
+
+  private void appendPlain(String text) {
+    appendMessage(text, false, false);
+  }
+
+  private void appendBold(String text) {
+    appendMessage(text, true, false);
+  }
+
+  private void appendBoldItalic(String text) {
+    appendMessage(text, true, true);
+  }
+
+  /**
+   * Prints a "Round N" header (bold + italic) if this shot is the first
+   * one of a round that hasn't been announced yet. Called at the start
+   * of every shot, so a header appears right before the first shot that
+   * belongs to it.
+   */
+  private void announceRoundIfNew() {
+    int currentRound = game.getTurnNumber();
+    if (currentRound != lastDisplayedRound) {
+      lastDisplayedRound = currentRound;
+      appendBoldItalic("Round " + currentRound + "\n");
+    }
   }
 
   // ---- Button handlers ----
@@ -167,8 +220,12 @@ public class GUI extends JFrame {
     setGameControlsEnabled(true);
     updateStatusFields();
     battlefieldPanel.setState(game.getPlayers(), null);
-    messageArea.setText("--- New game started!---\n"
-            + game.getPlayers()[0] + "\n" + game.getPlayers()[1] + "\n");
+
+    messageArea.setText(""); // clear any previous game's log
+    appendBold("-- New Game Started --\n");
+    appendPlain(game.getPlayers()[0] + "\n");
+    appendPlain(game.getPlayers()[1] + "\n");
+    lastDisplayedRound = 0; // so the first shot fired prints "Round 1"
 
     // Now that a game is in progress, Enter should fire a shot instead
     // of starting a new game.
@@ -221,33 +278,36 @@ public class GUI extends JFrame {
 
     Player shooter = game.getCurrentPlayer();
     Player opponent = game.getOpponent();
+    announceRoundIfNew();
     double landingX = game.getShot(power, angle);
     boolean hit = game.applyShot(power, angle, landingX);
 
+    appendPlain(shooter.getName() + " fired!!!\n");
+    appendPlain(String.format("    power=%.1f\n", power));
+    appendPlain(String.format("    angle=%.1f\n", angle));
+
     if (game.isOutOfBounds(landingX)) {
       lastLandingField.setText("Out of bounds");
-      messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> shot went out of bounds!%n",
-              shooter.getName(), power, angle));
+      appendPlain("shot went out of bounds!\n");
       battlefieldPanel.setState(game.getPlayers(), null);
       JOptionPane.showMessageDialog(this,
               shooter.getName() + "'s shot went out of bounds!",
               "Out of Bounds", JOptionPane.INFORMATION_MESSAGE);
     } else {
       lastLandingField.setText(String.format("%.2f", landingX));
-      messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> landed at x=%.2f%n",
-              shooter.getName(), power, angle, landingX));
+      appendPlain(String.format("landed at x=%.2f\n", landingX));
       battlefieldPanel.setState(game.getPlayers(), landingX);
     }
 
     if (hit) {
-      messageArea.append(shooter.getName() + " hits " + opponent.getName() + " and wins!\n");
+      appendPlain(shooter.getName() + " hits " + opponent.getName() + " and wins!\n");
       JOptionPane.showMessageDialog(this,
               shooter.getName() + " wins the game!",
               "Game Over", JOptionPane.INFORMATION_MESSAGE);
       fireButton.setEnabled(false);
       saveButton.setEnabled(false);
     } else {
-      messageArea.append(shooter.getName() + " missed. " + game.getCurrentPlayer().getName()
+      appendPlain(shooter.getName() + " missed! " + game.getCurrentPlayer().getName()
               + "'s turn.\n");
     }
 
@@ -368,7 +428,10 @@ public class GUI extends JFrame {
 
       setGameControlsEnabled(true);
       battlefieldPanel.setState(players, lastLandingX);
-      messageArea.append("Game state loaded into the active game.\n");
+      // The loaded round is already "known" - don't re-announce it, only
+      // print a header again once the round actually changes from here.
+      lastDisplayedRound = game.getTurnNumber();
+      appendPlain("Game state loaded into the active game.\n");
     } catch (NumberFormatException ex) {
       JOptionPane.showMessageDialog(this,
               "The loaded file didn't have valid numbers in it - game state wasn't updated.",
