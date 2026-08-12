@@ -1,10 +1,107 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 /**
  * Game.java
  * Megan McMullin
  * 2026-08-05
  * Description:
- *  Owns the two Player objects, tracks whose turn it is, and applies
- *  the projectile motion formulas to resolve each shot.
+ *  Holds the state of one Projectile Motion match: the two Player objects,
+ *  the turn number, and whose turn it currently is. Also contains the
+ *  projectile-motion math (ported from the console version in
+ *  ProjectileMotion.java, Assignment 2)
  */
 public class Game {
+
+  static final double GRAVITY = 9.81;
+  static final double TIME_STEP = 0.01;
+  static final double MAX_POWER = 1000;
+  static final double MAX_ANGLE = 180;
+  static final int MAX_START_POSITION = 121;
+  static final double HIT_RADIUS = 1;
+
+  private Player[] players;
+  private int turnNumber;
+  private int currentPlayerIndex;
+  private Player winner;
+
+  public Game() {
+    Random random = new Random();
+    double player1Start = random.nextInt(MAX_START_POSITION); // 0-120
+    double player2Start = random.nextInt(MAX_START_POSITION); // 0-120
+
+    players = new Player[]{
+            new Player("Player 1", player1Start),
+            new Player("Player 2", player2Start)
+    };
+    turnNumber = 1;
+    currentPlayerIndex = 0;
+    winner = null;
+  }
+
+  public Player[] getPlayers() {
+    return players;
+  }
+
+  public Player getCurrentPlayer() {
+    return players[currentPlayerIndex];
+  }
+
+  public Player getOpponent() {
+    return players[(currentPlayerIndex + 1) % players.length];
+  }
+
+  public int getTurnNumber() {
+    return turnNumber;
+  }
+
+  public boolean isGameOver() {
+    return winner != null;
+  }
+
+  public Player getWinner() {
+    return winner;
+  }
+
+  /**
+   * Simulates the flight of a shot fired by the current player, in small
+   * time steps until it lands (y <= 0), then returns where it landed on
+   * the x-axis. Same formulas as ProjectileMotion.getShot() from the
+   * console version of this game.
+   */
+  public double getShot(double power, double angleDegrees) {
+    double angleRadians = Math.toRadians(angleDegrees);
+    double startingX = getCurrentPlayer().getXPosition();
+
+    double t = 0.0;
+    double y;
+    do {
+      t += TIME_STEP;
+      y = (power * Math.sin(angleRadians) * t) - (0.5 * GRAVITY * Math.pow(t, 2));
+    } while (y > 0);
+
+    return (power * Math.cos(angleRadians) * t) + startingX;
+  }
+
+  /**
+   * Applies a completed shot to the game state: records it against the
+   * current player, checks whether it hit the opponent, and - if not -
+   * advances to the next player's turn.
+   * @return true if this shot hit the opponent and ended the game
+   */
+  public boolean applyShot(double power, double angle, double landingX) {
+    getCurrentPlayer();
+
+    boolean hit = Math.abs(landingX - getOpponent().getXPosition()) < HIT_RADIUS;
+    if (hit) {
+      winner = getCurrentPlayer();
+      return true;
+    }
+
+    currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+    if (currentPlayerIndex == 0) {
+      turnNumber++;
+    }
+    return false;
+  }
 }
