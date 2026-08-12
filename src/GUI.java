@@ -1,4 +1,6 @@
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -7,61 +9,108 @@ import java.io.*;
 
 public class GUI extends JFrame {
 
-  // ----- Tracking Fields -----
-  // These are the JTextFields the GUI is built around. Each one holds
-  // a piece of "state" we want to track, save, and reload.
+  private Game game;
+  private GameFileManager fileManager;
+
+  // ---- UI components ----
+  private BattlefieldPanel battlefieldPanel;
+
   private JTextField player1XField;
   private JTextField player2XField;
   private JTextField turnField;
   private JTextField currentPlayerField;
   private JTextField lastLandingField;
+
   private JTextField angleField;
   private JTextField powerField;
 
-  // Buttons for saving/loading data
+  private JButton startGameButton;
+  private JButton fireButton;
   private JButton saveButton;
   private JButton loadButton;
+  private JButton exitButton;
 
-  // Handles all the Save Data / Load Data file I/O.
-  private GameFileManager fileManager;
-
-  // The Game object this GUI is displaying.
-  private Game game;
-
+  private JTextArea messageArea;
 
   public GUI() {
     // Basic window setup
     super("Projectile Tracker");
     setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    setSize(400, 400);
+    setSize(820, 600);
     setLocationRelativeTo(null); // center the window on screen
 
     fileManager = new GameFileManager();
 
-    game = new Game();
+    setLayout(new BorderLayout(10, 10));
+    buildStatusPanel();
+    buildBattlefieldPanel();
+    buildShotPanel();
+    buildMessagePanel();
 
-    // Build the UI pieces
-    initFields();
-    layoutComponents();
-    attachListeners();
+    setGameControlsEnabled(false);
   }
 
-  /**
-   * Creates and initializes all the JTextFields.
-   * Each field starts with a sensible default value so the GUI
-   * isn't blank when it first opens.
-   */
-  private void initFields() {
-    player1XField = new JTextField("0", 10);
-    player2XField = new JTextField("0", 10);
-    turnField = new JTextField("1", 10);
-    currentPlayerField = new JTextField("Player1", 10);
-    lastLandingField = new JTextField("N/A", 10);
-    angleField = new JTextField("0", 10);
-    powerField = new JTextField("0", 10);
+  private void buildStatusPanel() {
+    JPanel statusPanel = new JPanel(new GridLayout(1, 5, 8, 0));
+    statusPanel.setBorder(BorderFactory.createTitledBorder("Game Status"));
 
+    player1XField = addStatusField(statusPanel, "Player 1 X");
+    player2XField = addStatusField(statusPanel, "Player 2 X");
+    turnField = addStatusField(statusPanel, "Turn #");
+    currentPlayerField = addStatusField(statusPanel, "Current Player");
+    lastLandingField = addStatusField(statusPanel, "Last Landing");
+
+    add(statusPanel, BorderLayout.NORTH);
+  }
+
+  /** Creates a labeled, read-only JTextField and adds it to the given panel. */
+  private JTextField addStatusField(JPanel panel, String label) {
+    JPanel wrapper = new JPanel(new BorderLayout());
+    wrapper.add(new JLabel(label), BorderLayout.NORTH);
+    JTextField field = new JTextField();
+    field.setEditable(false);
+    wrapper.add(field, BorderLayout.CENTER);
+    panel.add(wrapper);
+    return field;
+  }
+
+  private void buildBattlefieldPanel() {
+    battlefieldPanel = new BattlefieldPanel();
+    battlefieldPanel.setBorder(BorderFactory.createTitledBorder("Battlefield"));
+    add(battlefieldPanel, BorderLayout.CENTER);
+  }
+
+  private void buildShotPanel() {
+    JPanel shotPanel = new JPanel(new BorderLayout(10, 10));
+
+    JPanel inputPanel = new JPanel(new FlowLayout());
+    inputPanel.add(new JLabel("Angle (0-180):"));
+    angleField = new JTextField("0", 6);
+    angleField.getDocument().addDocumentListener(new DocumentListener() {
+      @Override
+      public void insertUpdate(DocumentEvent e) { previewAngle(); }
+      @Override
+      public void removeUpdate(DocumentEvent e) { previewAngle(); }
+      @Override
+      public void changedUpdate(DocumentEvent e) { previewAngle(); }
+    });
+    inputPanel.add(angleField);
+
+    inputPanel.add(new JLabel("Power (1-1000):"));
+    powerField = new JTextField("0", 6);
+    inputPanel.add(powerField);
+
+    fireButton = new JButton("Fire!");
+    fireButton.addActionListener(this::fireShot);
+    inputPanel.add(fireButton);
+
+    shotPanel.add(inputPanel, BorderLayout.NORTH);
+
+    JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+    startGameButton = new JButton("Start Game");
     saveButton = new JButton("Save Data");
     loadButton = new JButton("Load Data");
+    exitButton = new JButton("Exit");
 
     // Accessibility: keyboard mnemonics let users trigger buttons with Alt+key
     // instead of requiring a mouse click. The underlined letter in the button
@@ -73,71 +122,161 @@ public class GUI extends JFrame {
     // screen readers and users unfamiliar with the interface.
     saveButton.setToolTipText("Save the current game state to a text file");
     loadButton.setToolTipText("Load a previously saved game state from a text file");
-  }
 
-  /**
-   * Lays out the labels and fields neatly using GridBagLayout,
-   * so each label sits directly next to its corresponding text field.
-   */
-  private void layoutComponents() {
-    // Main panel holds the labeled fields, arranged in a grid
-    JPanel formPanel = new JPanel(new GridBagLayout());
-    GridBagConstraints gbc = new GridBagConstraints();
-    gbc.insets = new Insets(6, 6, 6, 6); // padding around each component
-    gbc.fill = GridBagConstraints.HORIZONTAL;
+    startGameButton.addActionListener(this::startGame);
+    saveButton.addActionListener(e -> saveData());
+    loadButton.addActionListener(e -> loadData());
+    exitButton.addActionListener(e -> System.exit(0));
 
-    // Helper array pairs each label with its field so we can loop
-    // through them instead of repeating the same layout code 7 times.
-    String[] labels = {
-            "Player 1 X:", "Player 2 X:", "Turn:", "Current Player:",
-            "Last Landing:", "Angle:", "Power:"
-    };
-    JTextField[] fields = {
-            player1XField, player2XField, turnField, currentPlayerField,
-            lastLandingField, angleField, powerField
-    };
-
-    // Add each label/field pair as its own row
-    for (int i = 0; i < labels.length; i++) {
-      gbc.gridx = 0;
-      gbc.gridy = i;
-      gbc.weightx = 0;
-      formPanel.add(new JLabel(labels[i]), gbc);
-
-      gbc.gridx = 1;
-      gbc.weightx = 1;
-      formPanel.add(fields[i], gbc);
-    }
-
-    // Button panel sits below the form, with Save/Load side by side
-    JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+    buttonPanel.add(startGameButton);
     buttonPanel.add(saveButton);
     buttonPanel.add(loadButton);
+    buttonPanel.add(exitButton);
 
-    // Assemble the frame: form on top, buttons on the bottom
-    setLayout(new BorderLayout());
-    add(formPanel, BorderLayout.CENTER);
-    add(buttonPanel, BorderLayout.SOUTH);
+    shotPanel.add(buttonPanel, BorderLayout.SOUTH);
+
+    add(shotPanel, BorderLayout.SOUTH);
+  }
+
+  private void buildMessagePanel() {
+    messageArea = new JTextArea(10, 22);
+    messageArea.setEditable(false);
+    messageArea.setLineWrap(true);
+    messageArea.setWrapStyleWord(true);
+    add(new JScrollPane(messageArea), BorderLayout.EAST);
+  }
+
+  // ---- Button handlers ----
+
+  private void startGame(ActionEvent e) {
+    game = new Game();
+    assignPlayerColors();
+    setGameControlsEnabled(true);
+    updateStatusFields();
+    battlefieldPanel.setState(game.getPlayers(), null);
+    messageArea.setText("New game started!\n"
+            + game.getPlayers()[0] + "\n" + game.getPlayers()[1] + "\n");
   }
 
   /**
-   * Wires up the Save and Load buttons to their respective actions.
+   * Gives each player a distinct tank color. Player objects don't pick
+   * their own color, since that's a presentation detail the GUI decides,
+   * not something the game model needs to know about.
    */
-  private void attachListeners() {
-    saveButton.addActionListener(new ActionListener() {
-      @Override
-      public void actionPerformed(ActionEvent e) {
-        saveData();
-      }
-    });
-
-    loadButton.addActionListener(new ActionListener() {
-      @Override
-      public void actionPerformed(ActionEvent e) {
-        loadData();
-      }
-    });
+  private void assignPlayerColors() {
+    game.getPlayers()[0].setColor(new Color(0x1B, 0x4F, 0xA0));
+    game.getPlayers()[1].setColor(new Color(0xA0, 0x2A, 0x2A));
   }
+
+  /**
+   * Called on every keystroke in angleField. Rotates the current player's
+   * tank barrel to match whatever angle is typed so far. Invalid or
+   * incomplete input (e.g. a blank field, or mid-typing "1-") is simply
+   * ignored rather than shown as an error - validation only happens when
+   * the player actually clicks Fire.
+   */
+  private void previewAngle() {
+    if (game == null) {
+      return;
+    }
+    try {
+      double angle = Double.parseDouble(angleField.getText().trim());
+      game.getCurrentPlayer().setDisplayAngle(angle);
+      battlefieldPanel.repaint();
+    } catch (NumberFormatException ex) {
+      // Field doesn't hold a complete number yet - leave the tank as is.
+    }
+  }
+
+  private void fireShot(ActionEvent e) {
+    if (game == null || game.isGameOver()) {
+      return;
+    }
+
+    Double power = readValidatedField(powerField, 1, Game.MAX_POWER, "power");
+    if (power == null) {
+      return;
+    }
+    Double angle = readValidatedField(angleField, 0, Game.MAX_ANGLE, "angle");
+    if (angle == null) {
+      return;
+    }
+
+    Player shooter = game.getCurrentPlayer();
+    Player opponent = game.getOpponent();
+    double landingX = game.getShot(power, angle);
+    boolean hit = game.applyShot(power, angle, landingX);
+
+    lastLandingField.setText(String.format("%.2f", landingX));
+    messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> landed at x=%.2f%n",
+            shooter.getName(), power, angle, landingX));
+    battlefieldPanel.setState(game.getPlayers(), landingX);
+
+    if (hit) {
+      messageArea.append(shooter.getName() + " hits " + opponent.getName() + " and wins!\n");
+      JOptionPane.showMessageDialog(this,
+              shooter.getName() + " wins the game!",
+              "Game Over", JOptionPane.INFORMATION_MESSAGE);
+      fireButton.setEnabled(false);
+      saveButton.setEnabled(false);
+    } else {
+      messageArea.append(shooter.getName() + " missed. " + game.getCurrentPlayer().getName()
+              + "'s turn.\n");
+    }
+
+    updateStatusFields();
+  }
+
+  /**
+   * Refreshes the read-only status fields, and pre-fills the angle/power
+   * fields with the values the new current player used on their last
+   * shot (blank if they have not fired yet).
+   */
+  private void updateStatusFields() {
+    player1XField.setText(String.format("%.2f", game.getPlayers()[0].getXPosition()));
+    player2XField.setText(String.format("%.2f", game.getPlayers()[1].getXPosition()));
+    turnField.setText(String.valueOf(game.getTurnNumber()));
+    currentPlayerField.setText(game.getCurrentPlayer().getName());
+
+    Player current = game.getCurrentPlayer();
+    if (current.hasFired()) {
+      angleField.setText(String.valueOf(current.getLastAngle()));
+      powerField.setText(String.valueOf(current.getLastPower()));
+    } else {
+      angleField.setText("");
+      powerField.setText("");
+    }
+  }
+
+  /**
+   * Reads a double from the given field and validates it falls within
+   * [min, max]. Shows an error dialog and returns null if invalid.
+   */
+  private Double readValidatedField(JTextField field, double min, double max, String label) {
+    try {
+      double value = Double.parseDouble(field.getText().trim());
+      if (value < min || value > max) {
+        JOptionPane.showMessageDialog(this,
+                "Please enter a " + label + " between " + min + " and " + max + ".",
+                "Invalid Input", JOptionPane.WARNING_MESSAGE);
+        return null;
+      }
+      return value;
+    } catch (NumberFormatException ex) {
+      JOptionPane.showMessageDialog(this,
+              "\"" + field.getText() + "\" is not a valid number for " + label + ".",
+              "Invalid Input", JOptionPane.WARNING_MESSAGE);
+      return null;
+    }
+  }
+
+  private void setGameControlsEnabled(boolean enabled) {
+    fireButton.setEnabled(enabled);
+    saveButton.setEnabled(enabled);
+  }
+
+  // ---- File I/O ----
+
   /**
    * Hands off to GameFileManager to show a save dialog and write out
    * the current field values.
@@ -156,13 +295,95 @@ public class GUI extends JFrame {
             currentPlayerField, lastLandingField, angleField, powerField);
   }
 
-  public static void main(String[] args) {
-    // Run the GUI on the Event Dispatch Thread, as Swing requires
-    SwingUtilities.invokeLater(new Runnable() {
-      @Override
-      public void run() {
-        new GUI().setVisible(true);
+  /**
+   * Drawn panel showing each player's tank on the ground, plus a marker
+   * for where the most recent shot landed. Each Player knows how to draw
+   * its own tank - this panel is only responsible for working out where
+   * on screen each player belongs and handing off to Player.draw(...).
+   */
+  private static class BattlefieldPanel extends JPanel {
+
+    private Double lastLandingX = null;
+    private Player[] players = null;
+
+    BattlefieldPanel() {
+      setPreferredSize(new Dimension(500, 300));
+      setBackground(new Color(0xDD, 0xEE, 0xFF));
+    }
+
+    void setState(Player[] players, Double lastLandingX) {
+      this.players = players;
+      this.lastLandingX = lastLandingX;
+      repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+      super.paintComponent(g);
+      Graphics2D g2 = (Graphics2D) g;
+      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+      int groundY = getHeight() - 40;
+      g2.setColor(new Color(0x3A, 0x7D, 0x2C));
+      g2.fillRect(0, groundY, getWidth(), getHeight() - groundY);
+
+      if (players == null) {
+        return; // no game started yet - nothing to draw
       }
+
+      // The visible "world" is a fixed width based on how far apart the
+      // players are; any x-coordinate (including negative landings, or
+      // ones further than the world width) wraps around within it,
+      // rather than being stopped at a boundary.
+      double furthestPlayerX = Math.max(players[0].getXPosition(), players[1].getXPosition());
+      double worldWidth = Math.max(200, furthestPlayerX * 1.3);
+      double scale = (getWidth() - 40) / worldWidth;
+
+      for (Player player : players) {
+        int screenX = toScreenX(player.getXPosition(), scale, worldWidth);
+        player.draw(g2, screenX, groundY);
+      }
+
+      if (lastLandingX != null) {
+        int landingScreenX = toScreenX(lastLandingX, scale, worldWidth);
+        drawImpact(g2, landingScreenX, groundY);
+        g2.setColor(Color.BLACK);
+        g2.drawString(String.format("shot: %.1f", lastLandingX), landingScreenX - 20, groundY - 28);
+      }
+    }
+
+    /**
+     * Converts a game x-coordinate into a panel-relative pixel x, wrapping
+     * it around the world width first. This means a negative value (a
+     * shot that flew past the left edge) or one larger than the world
+     * width reappears on the opposite side, instead of being stopped at
+     * a boundary.
+     */
+    private int toScreenX(double xPosition, double scale, double worldWidth) {
+      double wrapped = xPosition % worldWidth;
+      if (wrapped < 0) {
+        wrapped += worldWidth; // Java's % can return a negative remainder
+      }
+      return 20 + (int) (wrapped * scale);
+    }
+
+    /** Draws a small starburst to mark where a shot landed. */
+    private void drawImpact(Graphics2D g2, int screenX, int groundY) {
+      g2.setColor(Color.ORANGE);
+      g2.setStroke(new BasicStroke(2));
+      int size = 8;
+      g2.drawLine(screenX - size, groundY, screenX + size, groundY);
+      g2.drawLine(screenX, groundY - size, screenX, groundY + size);
+      g2.drawLine(screenX - size, groundY - size, screenX + size, groundY + size);
+      g2.drawLine(screenX - size, groundY + size, screenX + size, groundY - size);
+      g2.setStroke(new BasicStroke(1));
+    }
+  }
+
+  public static void main(String[] args) {
+    SwingUtilities.invokeLater(() -> {
+      GUI gui = new GUI();
+      gui.setVisible(true);
     });
   }
 }
