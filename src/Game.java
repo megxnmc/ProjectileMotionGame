@@ -82,6 +82,26 @@ public class Game {
   }
 
   /**
+   * The playable width of the battlefield, based on how far apart the
+   * two players currently are. Used both to size the battlefield panel
+   * and to decide whether a shot has flown out of bounds. Computed on
+   * demand rather than stored, so it stays correct even after a loaded
+   * game changes a player's position.
+   */
+  public double getWorldWidth() {
+    double furthestPlayerX = Math.max(players[0].getXPosition(), players[1].getXPosition());
+    return Math.max(200, furthestPlayerX * 1.3);
+  }
+
+  /**
+   * @return true if the given x-coordinate falls outside the playable
+   *         battlefield (behind x = 0, or past the far edge)
+   */
+  public boolean isOutOfBounds(double x) {
+    return x < 0 || x > getWorldWidth();
+  }
+
+  /**
    * Simulates the flight of a shot fired by the current player, in small
    * time steps until it lands (y <= 0), then returns where it landed on
    * the x-axis. Same formulas as ProjectileMotion.getShot() from the

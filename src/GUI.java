@@ -207,10 +207,20 @@ public class GUI extends JFrame {
     double landingX = game.getShot(power, angle);
     boolean hit = game.applyShot(power, angle, landingX);
 
-    lastLandingField.setText(String.format("%.2f", landingX));
-    messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> landed at x=%.2f%n",
-            shooter.getName(), power, angle, landingX));
-    battlefieldPanel.setState(game.getPlayers(), landingX);
+    if (game.isOutOfBounds(landingX)) {
+      lastLandingField.setText("Out of bounds");
+      messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> shot went out of bounds!%n",
+              shooter.getName(), power, angle));
+      battlefieldPanel.setState(game.getPlayers(), null);
+      JOptionPane.showMessageDialog(this,
+              shooter.getName() + "'s shot went out of bounds!",
+              "Out of Bounds", JOptionPane.INFORMATION_MESSAGE);
+    } else {
+      lastLandingField.setText(String.format("%.2f", landingX));
+      messageArea.append(String.format("%s fired (power=%.1f, angle=%.1f) -> landed at x=%.2f%n",
+              shooter.getName(), power, angle, landingX));
+      battlefieldPanel.setState(game.getPlayers(), landingX);
+    }
 
     if (hit) {
       messageArea.append(shooter.getName() + " hits " + opponent.getName() + " and wins!\n");
