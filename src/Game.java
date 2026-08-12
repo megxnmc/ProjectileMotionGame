@@ -20,6 +20,12 @@ public class Game {
   static final int MAX_START_POSITION = 121;
   static final double HIT_RADIUS = 1;
 
+
+  // Minimum starting distance apart, in game x-units, so the two
+  // players' tanks (each ~42 pixels wide on screen) never overlap or
+  // spawn on top of each other, however the battlefield gets scaled.
+  static final double MIN_START_SEPARATION = 15;
+
   private Player[] players;
   private int turnNumber;
   private int currentPlayerIndex;
@@ -28,7 +34,10 @@ public class Game {
   public Game() {
     Random random = new Random();
     double player1Start = random.nextInt(MAX_START_POSITION); // 0-120
-    double player2Start = random.nextInt(MAX_START_POSITION); // 0-120
+    double player2Start = random.nextInt(MAX_START_POSITION);
+    do {
+      player2Start = random.nextInt(MAX_START_POSITION); // 0-120
+    } while (Math.abs(player2Start - player1Start) < MIN_START_SEPARATION);// 0-120
 
     players = new Player[]{
             new Player("Player 1", player1Start),
