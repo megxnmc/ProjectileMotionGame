@@ -10,6 +10,21 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.io.*;
+
+/**
+ * GUI.java
+ * Megan McMullin
+ * 2026-08-05
+ * Description:
+ *  Swing GUI for the Projectile Motion final project (COSC 1200). Two
+ *  players take turns entering a power and angle to fire a shot; shot
+ *  landing positions are drawn on a battlefield panel, with each player
+ *  represented as a tank that rotates its barrel to match the angle
+ *  typed in. Game state and physics are delegated to Game.java and
+ *  Player.java; this class is only responsible for the interface and
+ *  wiring user actions (Start Game, Fire, Save Game, Load Game) to
+ *  those classes.
+ */
 public class GUI extends JFrame {
 
   private Game game;
