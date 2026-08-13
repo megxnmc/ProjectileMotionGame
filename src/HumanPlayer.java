@@ -12,5 +12,9 @@
  *  system (instanceof), instead of some other flag.
  */
 
-public class HumanPlayer {
+public class HumanPlayer extends Player {
+
+  public HumanPlayer(String name, double xPosition) {
+    super(name, xPosition);
+  }
 }

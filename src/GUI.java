@@ -27,6 +27,9 @@ import java.io.*;
  */
 public class GUI extends JFrame {
 
+  // How long the computer "thinks" before its shot fires automatically.
+  private static final int COMPUTER_TURN_DELAY_MS = 3000;
+
   private Game game;
   private GameFileManager fileManager;
 
@@ -230,7 +233,12 @@ public class GUI extends JFrame {
   // ---- Button handlers ----
 
   private void startGame(ActionEvent e) {
-    game = new Game();
+    Boolean vsComputer = promptForGameMode();
+    if (vsComputer == null) {
+      return; // user closed the dialog without choosing - don't start a game
+    }
+
+    game = new Game(vsComputer);
     assignPlayerColors();
     setGameControlsEnabled(true);
     updateStatusFields();
@@ -245,6 +253,28 @@ public class GUI extends JFrame {
     // Now that a game is in progress, Enter should fire a shot instead
     // of starting a new game.
     getRootPane().setDefaultButton(fireButton);
+  }
+
+  /**
+   * Asks the player to choose a game mode before starting.
+   * @return true for Single Player, false for Multi-Player, or null if the
+   *         player closed the dialog without choosing either
+   */
+  private Boolean promptForGameMode() {
+    String[] options = { "Multi-Player (1v1)", "Single Player" };
+    int choice = JOptionPane.showOptionDialog(this,
+            "Choose a game mode:",
+            "New Game",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[0]);
+
+    if (choice == JOptionPane.CLOSED_OPTION) {
+      return null;
+    }
+    return choice == 1; // index 1 = "Single Player"
   }
 
   /**
@@ -265,7 +295,7 @@ public class GUI extends JFrame {
    * the player actually clicks Fire.
    */
   private void previewAngle() {
-    if (game == null) {
+    if (game == null || game.getCurrentPlayer() instanceof ComputerPlayer) {
       return;
     }
     try {
@@ -277,22 +307,40 @@ public class GUI extends JFrame {
     }
   }
 
+
   private void fireShot(ActionEvent e) {
     if (game == null || game.isGameOver()) {
       return;
     }
 
-    Double power = readValidatedField(powerField, 1, Game.MAX_POWER, "power");
-    if (power == null) {
-      return;
-    }
-    Double angle = readValidatedField(angleField, 0, Game.MAX_ANGLE, "angle");
-    if (angle == null) {
-      return;
-    }
-
     Player shooter = game.getCurrentPlayer();
     Player opponent = game.getOpponent();
+
+    double power;
+    double angle;
+
+    if (shooter instanceof ComputerPlayer computer) {
+      // The computer decides its own shot instead of reading the GUI
+      // fields - but the chosen values are still shown in those fields
+      // afterward, so the player can see what it did.
+      double[] shot = computer.chooseShot(opponent.getXPosition());
+      power = shot[0];
+      angle = shot[1];
+      powerField.setText(String.format("%.1f", power));
+      angleField.setText(String.format("%.1f", angle));
+    } else {
+      Double validatedPower = readValidatedField(powerField, 1, Game.MAX_POWER, "power");
+      if (validatedPower == null) {
+        return;
+      }
+      Double validatedAngle = readValidatedField(angleField, 0, Game.MAX_ANGLE, "angle");
+      if (validatedAngle == null) {
+        return;
+      }
+      power = validatedPower;
+      angle = validatedAngle;
+    }
+
     announceRoundIfNew();
     double landingX = game.getShot(power, angle);
     boolean hit = game.applyShot(power, angle, landingX);
@@ -327,6 +375,29 @@ public class GUI extends JFrame {
     }
 
     updateStatusFields();
+    scheduleComputerTurnIfNeeded();
+  }
+
+  /**
+   * If it's now the computer's turn and the game isn't over, disables
+   * Fire (so a human can't click ahead of it) and schedules the
+   * computer's shot to happen automatically after a short delay, so it
+   * doesn't fire the instant its turn starts. Swing's Timer callback
+   * runs on the same thread as button clicks, so it's safe to call
+   * fireShot(null) directly from it.
+   */
+  private void scheduleComputerTurnIfNeeded() {
+    if (game.isGameOver() || !(game.getCurrentPlayer() instanceof ComputerPlayer)) {
+      fireButton.setEnabled(!game.isGameOver());
+      return;
+    }
+
+    fireButton.setEnabled(false); // prevent manual clicks while the computer "thinks"
+    appendPlain(game.getCurrentPlayer().getName() + " is thinking...\n");
+
+    Timer computerTurnTimer = new Timer(COMPUTER_TURN_DELAY_MS, event -> fireShot(null));
+    computerTurnTimer.setRepeats(false);
+    computerTurnTimer.start();
   }
 
   /**
@@ -348,6 +419,12 @@ public class GUI extends JFrame {
       angleField.setText("");
       powerField.setText("");
     }
+
+    // The computer chooses its own values - a human shouldn't be typing
+    // into these fields while it's the computer's turn.
+    boolean humanTurn = !(current instanceof ComputerPlayer);
+    angleField.setEditable(humanTurn);
+    powerField.setEditable(humanTurn);
   }
 
   /**
@@ -406,7 +483,13 @@ public class GUI extends JFrame {
    */
   private void applyLoadedFieldsToGame() {
     if (game == null) {
-      game = new Game();
+      // NOTE: the save file doesn't record whether the original game was
+      // 2-Player or vs Computer, so there's no way to know which mode to
+      // restore here. Defaulting to 2-Player (false) is the safer
+      // assumption - it means a human stays in control of both players
+      // rather than a shot silently coming from ComputerPlayer AI that
+      // wasn't actually part of the saved game.
+      game = new Game(false);
       assignPlayerColors();
     }
 

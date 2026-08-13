@@ -11,7 +11,7 @@ import java.awt.geom.AffineTransform;
  *  current x-coordinate on the battlefield, the power/angle values they
  *  used on their last shot.
  */
-public class Player {
+public abstract class Player {
 
   // ---- Tank drawing dimensions, shared by every Player instance ----
   private static final int TANK_BARREL_LENGTH = 30;
@@ -26,6 +26,7 @@ public class Player {
   private double xPosition;
   private double lastPower;
   private double lastAngle;
+  private double lastLandingX;
   private boolean hasFired;
 
   // ---- Appearance ----
@@ -55,6 +56,13 @@ public class Player {
 
   public double getLastAngle() {
     return lastAngle;
+  }
+  /**
+   * @return the x-coordinate where this player's last shot landed. Only
+   *         meaningful once hasFired() is true.
+   */
+  public double getLastLandingX() {
+    return lastLandingX;
   }
 
   /** @return true once this player has fired at least one shot this game */
@@ -93,9 +101,10 @@ public class Player {
    * Also locks the tank's displayed barrel angle to match, so it holds
    * that pose until this player's next shot.
    */
-  public void recordShot(double power, double angle) {
+  public void recordShot(double power, double angle, double landingX) {
     this.lastPower = power;
     this.lastAngle = angle;
+    this.lastLandingX = landingX;
     this.hasFired = true;
     setDisplayAngle(angle);
   }

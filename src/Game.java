@@ -31,17 +31,26 @@ public class Game {
   private int currentPlayerIndex;
   private Player winner;
 
-  public Game() {
+
+  /**
+   * @param vsComputer true to make Player 2 a ComputerPlayer, false to
+   *                    make Player 2 a second HumanPlayer
+   */
+  public Game(boolean vsComputer) {
     Random random = new Random();
     double player1Start = random.nextInt(MAX_START_POSITION); // 0-120
-    double player2Start = random.nextInt(MAX_START_POSITION);
+    double player2Start;
     do {
       player2Start = random.nextInt(MAX_START_POSITION); // 0-120
-    } while (Math.abs(player2Start - player1Start) < MIN_START_SEPARATION);// 0-120
+    } while (Math.abs(player2Start - player1Start) < MIN_START_SEPARATION);
+
+    Player player2 = vsComputer
+            ? new ComputerPlayer("Opponent", player2Start)
+            : new HumanPlayer("Player 2", player2Start);
 
     players = new Player[]{
-            new Player("Player 1", player1Start),
-            new Player("Player 2", player2Start)
+            new HumanPlayer("Player 1", player1Start),
+            player2
     };
     turnNumber = 1;
     currentPlayerIndex = 0;
@@ -137,7 +146,7 @@ public class Game {
    * @return true if this shot hit the opponent and ended the game
    */
   public boolean applyShot(double power, double angle, double landingX) {
-    getCurrentPlayer().recordShot(power, angle);
+    getCurrentPlayer().recordShot(power, angle, landingX);
 
     boolean hit = Math.abs(landingX - getOpponent().getXPosition()) < HIT_RADIUS;
     if (hit) {
