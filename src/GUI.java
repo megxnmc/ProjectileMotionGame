@@ -26,6 +26,10 @@ import java.io.*;
  */
 public class GUI extends JFrame {
 
+  // ------------------------------------------------------------------------
+  //                                 Fields
+  // ------------------------------------------------------------------------
+
   // How long the computer "thinks" before its shot fires automatically.
   private static final int COMPUTER_TURN_DELAY_MS = 3000;
 
@@ -57,6 +61,9 @@ public class GUI extends JFrame {
   // fireShot() can tell when a new round has begun.
   private int lastDisplayedRound;
 
+  // ------------------------------------------------------------------------
+  //                              Constructor
+  // ------------------------------------------------------------------------
   public GUI() {
     // Basic window setup
     super("Projectile Tracker");
@@ -82,6 +89,10 @@ public class GUI extends JFrame {
     getRootPane().setDefaultButton(startGameButton);
   }
 
+
+  // ------------------------------------------------------------------------
+  //                         Building the Interface
+  // ------------------------------------------------------------------------
   private void buildStatusPanel() {
     JPanel statusPanel = new JPanel(new GridLayout(1, 5, 8, 0));
     statusPanel.setBorder(BorderFactory.createTitledBorder("Game Status"));
@@ -158,7 +169,7 @@ public class GUI extends JFrame {
     startGameButton.setToolTipText("Start a new game with two randomly placed players (Alt+P)");
     fireButton.setToolTipText("Fire a shot at the entered angle and power (or just press Enter)");
     saveButton.setToolTipText("Save the current game state to a text file (Alt+S)");
-    loadButton.setToolTipText("Load a previously saved game state from a text file (Alt+L");
+    loadButton.setToolTipText("Load a previously saved game state from a text file (Alt+L)");
     exitButton.setToolTipText("Close the application (Alt+X)");
     angleField.setToolTipText("Type in an angle between 0-180°");
     powerField.setToolTipText("Type in a power between 1-1000");
@@ -189,6 +200,11 @@ public class GUI extends JFrame {
     messageArea.setPreferredSize(new Dimension(220, 400));
     add(new JScrollPane(messageArea), BorderLayout.EAST);
   }
+
+
+  // ------------------------------------------------------------------------
+  //                          Message Log Helpers
+  // ------------------------------------------------------------------------
 
   /**
    * Appends text to messageArea in the given style, without disturbing
@@ -238,7 +254,9 @@ public class GUI extends JFrame {
   }
 
 
-  // ---- Button handlers ----
+  // ------------------------------------------------------------------------
+  //                     Button Handlers and Game Flow
+  // ------------------------------------------------------------------------
 
   private void startGame(ActionEvent e) {
     Boolean vsComputer = promptForGameMode();
@@ -542,7 +560,10 @@ public class GUI extends JFrame {
     saveButton.setEnabled(enabled);
   }
 
-  // ---- File I/O ----
+
+  // ------------------------------------------------------------------------
+  //                                File I/O
+  // ------------------------------------------------------------------------
 
   /**
    * Hands off to GameFileManager to show a save dialog and write out
@@ -641,91 +662,10 @@ public class GUI extends JFrame {
               "Load Error", JOptionPane.WARNING_MESSAGE);
     }
   }
-  /**
-   * Drawn panel showing each player's tank on the ground, plus a marker
-   * for where the most recent shot landed. Each Player knows how to draw
-   * its own tank - this panel is only responsible for working out where
-   * on screen each player belongs and handing off to Player.draw(...).
-   */
-  private static class BattlefieldPanel extends JPanel {
 
-    private Double lastLandingX = null;
-    private Player[] players = null;
-
-    BattlefieldPanel() {
-      setPreferredSize(new Dimension(500, 300));
-      setBackground(new Color(0xDD, 0xEE, 0xFF));
-    }
-
-    void setState(Player[] players, Double lastLandingX) {
-      this.players = players;
-      this.lastLandingX = lastLandingX;
-      repaint();
-    }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-      super.paintComponent(g);
-      Graphics2D g2 = (Graphics2D) g;
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-      int groundY = getHeight() - 40;
-      g2.setColor(new Color(0x3A, 0x7D, 0x2C));
-      g2.fillRect(0, groundY, getWidth(), getHeight() - groundY);
-
-      if (players == null) {
-        return; // no game started yet - nothing to draw
-      }
-
-      // The visible "world" is a fixed width based on how far apart the
-      // players are; any x-coordinate (including negative landings, or
-      // ones further than the world width) wraps around within it,
-      // rather than being stopped at a boundary.
-      double furthestPlayerX = Math.max(players[0].getXPosition(), players[1].getXPosition());
-      double worldWidth = Math.max(200, furthestPlayerX * 1.3);
-      double scale = (getWidth() - 40) / worldWidth;
-
-      for (Player player : players) {
-        int screenX = toScreenX(player.getXPosition(), scale, worldWidth);
-        player.draw(g2, screenX, groundY);
-      }
-
-      if (lastLandingX != null) {
-        int landingScreenX = toScreenX(lastLandingX, scale, worldWidth);
-        drawImpact(g2, landingScreenX, groundY);
-        g2.setColor(Color.BLACK);
-        g2.drawString(String.format("shot: %.1f", lastLandingX), landingScreenX - 20, groundY - 28);
-      }
-    }
-
-    /**
-     * Converts a game x-coordinate into a panel-relative pixel x, wrapping
-     * it around the world width first. This means a negative value (a
-     * shot that flew past the left edge) or one larger than the world
-     * width reappears on the opposite side, instead of being stopped at
-     * a boundary.
-     */
-    private int toScreenX(double xPosition, double scale, double worldWidth) {
-      double wrapped = xPosition % worldWidth;
-      if (wrapped < 0) {
-        wrapped += worldWidth; // Java's % can return a negative remainder
-      }
-      return 20 + (int) (wrapped * scale);
-    }
-
-    /** Draws a small starburst to mark where a shot landed. */
-    private void drawImpact(Graphics2D g2, int screenX, int groundY) {
-      g2.setColor(Color.ORANGE);
-      g2.setStroke(new BasicStroke(2));
-      int size = 8;
-      g2.drawLine(screenX - size, groundY, screenX + size, groundY);
-      g2.drawLine(screenX, groundY - size, screenX, groundY + size);
-      g2.drawLine(screenX - size, groundY - size, screenX + size, groundY + size);
-      g2.drawLine(screenX - size, groundY + size, screenX + size, groundY - size);
-      g2.setStroke(new BasicStroke(1));
-    }
-  }
-
+  // ------------------------------------------------------------------------
+  //                    Main Method - Runs the GUI
+  // ------------------------------------------------------------------------
   public static void main(String[] args) {
     SwingUtilities.invokeLater(() -> {
       GUI gui = new GUI();
