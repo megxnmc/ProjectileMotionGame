@@ -19,6 +19,7 @@ import java.io.IOException;
  *  doesn't also have to know how to read and write files.
  */
 
+
 public class GameFileManager {
 
   // Reusable file chooser so the user's last folder is remembered
@@ -37,6 +38,9 @@ public class GameFileManager {
    * @param parent the window to center the save dialog on
    */
   public void saveData(Component parent,
+                       String player1Name,
+                       String player2Name,
+                       String gameMode,
                        JTextField player1XField,
                        JTextField player2XField,
                        JTextField turnField,
@@ -68,6 +72,12 @@ public class GameFileManager {
       writer.write("           Projectile Motion Game Summary               ");
       writer.newLine();
       writer.write("========================================================");
+      writer.newLine();
+      writer.write("GameMode: " + gameMode);
+      writer.newLine();
+      writer.write("Player1Name: " + player1Name);
+      writer.newLine();
+      writer.write("Player2Name: " + player2Name);
       writer.newLine();
       writer.write("Player1X: " + player1XField.getText());
       writer.newLine();
@@ -112,31 +122,37 @@ public class GameFileManager {
    * JTextFields - so a file never gets applied to the game without the
    * player seeing what's in it first.
    * @param parent the window to center the dialogs on
+   * @return a three-element array {player1Name, player2Name, gameMode}
+   *         read from the file, or null if the load was cancelled or
+   *         the file couldn't be read
    */
-  public void loadData(Component parent, JTextField player1XField, JTextField player2XField,
-                       JTextField turnField, JTextField currentPlayerField,
-                       JTextField lastLandingField, JTextField angleField, JTextField powerField) {
+  public String[] loadData(Component parent,
+                           JTextField player1XField, JTextField player2XField,
+                           JTextField turnField, JTextField currentPlayerField,
+                           JTextField lastLandingField, JTextField angleField, JTextField powerField) {
     int result = fileChooser.showOpenDialog(parent);
 
     if (result != JFileChooser.APPROVE_OPTION) {
-      return;
+      return null;
     }
 
     File fileToLoad = fileChooser.getSelectedFile();
 
     String fileContents = readFile(parent, fileToLoad);
     if (fileContents == null) {
-      return; // readFile() already showed an error dialog
+      return null; // readFile() already showed an error dialog
     }
 
     if (!confirmLoad(parent, fileToLoad, fileContents)) {
-      return; // user reviewed the summary and chose not to load it
+      return null; // user reviewed the summary and chose not to load it
     }
 
-    applyFileContents(fileContents, player1XField, player2XField, turnField,
+    String[] nameAndMode = applyFileContents(fileContents,
+            player1XField, player2XField, turnField,
             currentPlayerField, lastLandingField, angleField, powerField);
 
     JOptionPane.showMessageDialog(parent, "Data loaded successfully from:\n" + fileToLoad.getName());
+    return nameAndMode;
   }
 
   /**
@@ -191,12 +207,22 @@ public class GameFileManager {
   }
 
   /**
-   * Parses each "Label: value" line out of the given file contents and
-   * pushes the values into the matching JTextFields.
+   * Parses each "Label: value" line out of the given file contents,
+   * pushes the position/turn/etc. values into the matching JTextFields,
+   * and separately captures the player names and game mode to return -
+   * those three don't have a JTextField of their own, since they're
+   * only needed once (to reconstruct the Game), not shown live in the
+   * status panel.
+   * @return a three-element array {player1Name, player2Name, gameMode}
    */
-  private void applyFileContents(String fileContents, JTextField player1XField, JTextField player2XField,
-                                 JTextField turnField, JTextField currentPlayerField,
-                                 JTextField lastLandingField, JTextField angleField, JTextField powerField) {
+  private String[] applyFileContents(String fileContents,
+                                     JTextField player1XField, JTextField player2XField,
+                                     JTextField turnField, JTextField currentPlayerField,
+                                     JTextField lastLandingField, JTextField angleField, JTextField powerField) {
+    String player1Name = "";
+    String player2Name = "";
+    String gameMode = "";
+
     for (String line : fileContents.split("\n")) {
       // Split each line into "Label" and "value" at the first colon
       String[] parts = line.split(":", 2);
@@ -209,6 +235,15 @@ public class GameFileManager {
 
       // Match the label to the correct field and update it
       switch (label) {
+        case "GameMode":
+          gameMode = value;
+          break;
+        case "Player1Name":
+          player1Name = value;
+          break;
+        case "Player2Name":
+          player2Name = value;
+          break;
         case "Player1X":
           player1XField.setText(value);
           break;
@@ -235,6 +270,13 @@ public class GameFileManager {
           break;
       }
     }
+
+    return new String[] { player1Name, player2Name, gameMode };
   }
 }
+
+
+
+
+
 

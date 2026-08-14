@@ -32,6 +32,7 @@ public class GUI extends JFrame {
 
   private Game game;
   private GameFileManager fileManager;
+  private boolean vsComputer; // remembers the current game's mode, for saving
 
   // ---- UI components ----
   private BattlefieldPanel battlefieldPanel;
@@ -237,6 +238,7 @@ public class GUI extends JFrame {
     }
   }
 
+
   // ---- Button handlers ----
 
   private void startGame(ActionEvent e) {
@@ -245,7 +247,15 @@ public class GUI extends JFrame {
       return; // user closed the dialog without choosing - don't start a game
     }
 
-    game = new Game(vsComputer);
+    String[] names = promptForPlayerNames(vsComputer);
+    if (names == null) {
+      return; // user cancelled the name prompt - don't start a game
+    }
+    String player1Name = names[0];
+    String player2Name = names[1];
+
+    game = new Game(vsComputer, player1Name, player2Name);
+    this.vsComputer = vsComputer;
     assignPlayerColors();
     setGameControlsEnabled(true);
     updateStatusFields();
@@ -263,26 +273,98 @@ public class GUI extends JFrame {
   }
 
   /**
-   * Asks the player to choose a game mode before starting.
+   * Asks the player to choose a game mode before starting. Uses actual
+   * JButtons as the option array (rather than Strings) specifically so
+   * each one can carry its own tooltip - JOptionPane renders supplied
+   * JComponents directly instead of building its own plain buttons.
    * @return true for Single Player, false for Multi-Player, or null if the
    *         player closed the dialog without choosing either
    */
   private Boolean promptForGameMode() {
-    String[] options = { "Multi-Player (1v1)", "Single Player" };
-    int choice = JOptionPane.showOptionDialog(this,
+    JButton multiPlayerButton = new JButton("Multi-Player (1v1)");
+    multiPlayerButton.setToolTipText("Two people take turns on this computer.");
+
+    JButton singlePlayerButton = new JButton("Single Player");
+    singlePlayerButton.setToolTipText("Play against a computer-controlled opponent.");
+
+    Object[] options = { multiPlayerButton, singlePlayerButton };
+
+    JOptionPane optionPane = new JOptionPane(
             "Choose a game mode:",
-            "New Game",
-            JOptionPane.DEFAULT_OPTION,
             JOptionPane.QUESTION_MESSAGE,
+            JOptionPane.DEFAULT_OPTION,
             null,
             options,
             options[0]);
 
-    if (choice == JOptionPane.CLOSED_OPTION) {
+    // Custom JComponents passed as "options" are displayed as-is, but
+    // JOptionPane does NOT automatically wire them to close the dialog
+    // when clicked - that auto-wiring only happens for the plain
+    // buttons it builds itself from a String[]. So each button needs
+    // its own listener that records the choice directly on the pane.
+    multiPlayerButton.addActionListener(e -> optionPane.setValue(multiPlayerButton));
+    singlePlayerButton.addActionListener(e -> optionPane.setValue(singlePlayerButton));
+
+    JDialog dialog = optionPane.createDialog(this, "New Game");
+    dialog.setVisible(true); // blocks until a button is clicked or the dialog is closed
+
+    Object selected = optionPane.getValue();
+    if (selected == singlePlayerButton) {
+      return true;
+    } else if (selected == multiPlayerButton) {
+      return false;
+    }
+    return null; // dialog closed (X button) without picking either option
+  }
+
+  /**
+   * Asks for Player 1's name, and (in 2-Player mode only) Player 2's
+   * name. A ComputerPlayer's name is always fixed ("Player 2"), so vs
+   * Computer mode only needs the one field.
+   * @return a two-element array {player1Name, player2Name} (player2Name
+   *         is "Player 2" in Single Player mode), or null if the player
+   *         cancelled the dialog
+   */
+  private String[] promptForPlayerNames(boolean vsComputer) {
+    JTextField player1Input = new JTextField("Player 1");
+    player1Input.setToolTipText("Type in Player 1's name. It will appear on the battlefield!");
+
+    JTextField player2Input = new JTextField("Player 2");
+    player2Input.setToolTipText("Type in Player 2's name. It will appear on the battlefield!");
+
+    JPanel panel = new JPanel(new GridLayout(vsComputer ? 1 : 2, 2, 8, 8));
+    panel.add(new JLabel("Player 1 name:"));
+    panel.add(player1Input);
+    if (!vsComputer) {
+      panel.add(new JLabel("Player 2 name:"));
+      panel.add(player2Input);
+    }
+
+    int result = JOptionPane.showConfirmDialog(this, panel, "Player Names",
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
+    if (result != JOptionPane.OK_OPTION) {
       return null;
     }
-    return choice == 1; // index 1 = "Single Player"
+
+    String player1Name = player1Input.getText().trim();
+    if (player1Name.isEmpty()) {
+      player1Name = "Player 1";
+    }
+
+    String player2Name;
+    if (vsComputer) {
+      player2Name = "Player 2";
+    } else {
+      player2Name = player2Input.getText().trim();
+      if (player2Name.isEmpty()) {
+        player2Name = "Player 2";
+      }
+    }
+
+    return new String[] { player1Name, player2Name };
   }
+
 
   /**
    * Gives each player a distinct tank color. Player objects don't pick
@@ -468,7 +550,10 @@ public class GUI extends JFrame {
    * the current field values.
    */
   private void saveData() {
-    fileManager.saveData(this, player1XField, player2XField, turnField,
+    Player[] players = game.getPlayers();
+    String gameMode = vsComputer ? "Single Player" : "Multi-Player (1v1)";
+    fileManager.saveData(this, players[0].getName(), players[1].getName(), gameMode,
+            player1XField, player2XField, turnField,
             currentPlayerField, lastLandingField, angleField, powerField);
   }
 
@@ -477,9 +562,12 @@ public class GUI extends JFrame {
    * values back into the fields.
    */
   private void loadData() {
-    fileManager.loadData(this, player1XField, player2XField, turnField,
+    String[] nameAndMode = fileManager.loadData(this, player1XField, player2XField, turnField,
             currentPlayerField, lastLandingField, angleField, powerField);
-    applyLoadedFieldsToGame();
+    if (nameAndMode == null) {
+      return; // load was cancelled, or the file couldn't be read
+    }
+    applyLoadedFieldsToGame(nameAndMode[0], nameAndMode[1], nameAndMode[2]);
   }
 
   /**
@@ -487,16 +575,27 @@ public class GUI extends JFrame {
    * positions go through loadState (0, reusing each player's existing
    * lastPower/lastAngle/hasFired so this doesn't wipe out their
    * shot history - only the position actually came from the save file.
+   *
+   * @param loadedPlayer1Name Player 1's name from the save file
+   * @param loadedPlayer2Name Player 2's name from the save file
+   * @param loadedGameMode    the game mode label from the save file
+   *                          ("Single Player" or "Multi-Player (1v1)")
    */
-  private void applyLoadedFieldsToGame() {
+  private void applyLoadedFieldsToGame(String loadedPlayer1Name, String loadedPlayer2Name,
+                                       String loadedGameMode) {
     if (game == null) {
-      // NOTE: the save file doesn't record whether the original game was
-      // 2-Player or vs Computer, so there's no way to know which mode to
-      // restore here. Defaulting to 2-Player (false) is the safer
-      // assumption - it means a human stays in control of both players
-      // rather than a shot silently coming from ComputerPlayer AI that
-      // wasn't actually part of the saved game.
-      game = new Game(false);
+      // The save file now records both the game mode and both player
+      // names, so a fresh Game can be reconstructed properly instead of
+      // guessing. Falls back to 2-Player with default names only if
+      // this came from an older save file that predates these fields.
+      boolean loadedVsComputer = "Single Player".equals(loadedGameMode);
+      String player1Name = (loadedPlayer1Name == null || loadedPlayer1Name.isBlank())
+              ? "Player 1" : loadedPlayer1Name;
+      String player2Name = (loadedPlayer2Name == null || loadedPlayer2Name.isBlank())
+              ? "Player 2" : loadedPlayer2Name;
+
+      game = new Game(loadedVsComputer, player1Name, player2Name);
+      vsComputer = loadedVsComputer;
       assignPlayerColors();
     }
 
@@ -512,8 +611,8 @@ public class GUI extends JFrame {
 
       game.setTurnNumber(Integer.parseInt(turnField.getText()));
 
-      // CurrentPlayer is saved as a name ("Player 1"/"Player 2"), not an
-      // index, so match it against the players array to find the index.
+      // CurrentPlayer is saved as a name, not an index, so match it
+      // against the players array to find the index.
       String currentName = currentPlayerField.getText();
       for (int i = 0; i < players.length; i++) {
         if (players[i].getName().equals(currentName)) {
@@ -543,7 +642,6 @@ public class GUI extends JFrame {
               "Load Error", JOptionPane.WARNING_MESSAGE);
     }
   }
-
   /**
    * Drawn panel showing each player's tank on the ground, plus a marker
    * for where the most recent shot landed. Each Player knows how to draw
@@ -636,5 +734,6 @@ public class GUI extends JFrame {
     });
   }
 }
+
 
 

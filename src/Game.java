@@ -36,7 +36,7 @@ public class Game {
    * @param vsComputer true to make Player 2 a ComputerPlayer, false to
    *                    make Player 2 a second HumanPlayer
    */
-  public Game(boolean vsComputer) {
+  public Game(boolean vsComputer, String player1Name, String player2Name) {
     Random random = new Random();
     double player1Start = random.nextInt(MAX_START_POSITION); // 0-120
     double player2Start;
@@ -45,11 +45,11 @@ public class Game {
     } while (Math.abs(player2Start - player1Start) < MIN_START_SEPARATION);
 
     Player player2 = vsComputer
-            ? new ComputerPlayer("Player 2", player2Start)
-            : new HumanPlayer("Player 2", player2Start);
+            ? new ComputerPlayer(player2Name, player2Start)
+            : new HumanPlayer(player2Name, player2Start);
 
     players = new Player[]{
-            new HumanPlayer("Player 1", player1Start),
+            new HumanPlayer(player1Name, player1Start),
             player2
     };
     turnNumber = 1;
