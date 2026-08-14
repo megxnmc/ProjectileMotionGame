@@ -88,7 +88,7 @@ public class GUI extends JFrame {
 
     player1XField = addStatusField(statusPanel, "Player 1 X");
     player2XField = addStatusField(statusPanel, "Player 2 X");
-    turnField = addStatusField(statusPanel, "Turn #");
+    turnField = addStatusField(statusPanel, "Round #");
     currentPlayerField = addStatusField(statusPanel, "Current Player");
     lastLandingField = addStatusField(statusPanel, "Last Landing");
 
@@ -160,6 +160,13 @@ public class GUI extends JFrame {
     saveButton.setToolTipText("Save the current game state to a text file (Alt+S)");
     loadButton.setToolTipText("Load a previously saved game state from a text file (Alt+L");
     exitButton.setToolTipText("Close the application (Alt+X)");
+    angleField.setToolTipText("Type in an angle between 0-180°");
+    powerField.setToolTipText("Type in a power between 1-1000");
+    player1XField.setToolTipText("Displays Player 1's X-Coordinate");
+    player2XField.setToolTipText("Displays Player 2's X-Coordinate");
+    turnField.setToolTipText("Displays Round");
+    currentPlayerField.setToolTipText("Displays Current Player");
+    lastLandingField.setToolTipText("Displays Last Landing");
 
     startGameButton.addActionListener(this::startGame);
     saveButton.addActionListener(e -> saveData());

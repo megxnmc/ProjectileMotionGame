@@ -45,7 +45,7 @@ public class Game {
     } while (Math.abs(player2Start - player1Start) < MIN_START_SEPARATION);
 
     Player player2 = vsComputer
-            ? new ComputerPlayer("Opponent", player2Start)
+            ? new ComputerPlayer("Player 2", player2Start)
             : new HumanPlayer("Player 2", player2Start);
 
     players = new Player[]{
