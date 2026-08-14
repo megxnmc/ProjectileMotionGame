@@ -7,7 +7,6 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import java.awt.*;
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.io.*;
 
@@ -452,7 +451,7 @@ public class GUI extends JFrame {
     }
 
     if (hit) {
-      appendPlain(shooter.getName() + " hits " + opponent.getName() + " and wins!\n");
+      appendPlain(shooter.getName() + " hits " + opponent.getName() + " and wins the game!\n");
       JOptionPane.showMessageDialog(this,
               shooter.getName() + " wins the game!",
               "Game Over", JOptionPane.INFORMATION_MESSAGE);
